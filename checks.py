@@ -33,6 +33,24 @@ class PolicyChecks(unittest.TestCase):
         self.assertIn("didn’t find", answer)
         self.assertEqual(evidence, [])
 
+    def test_plain_language_overview_and_specific_follow_up(self):
+        for question in ("explain", "explain abou the policy?", "Explain this policy in simple terms"):
+            with self.subTest(question=question):
+                answer, sources = source_answer(self.index, question)
+                self.assertIn("Policy overview · Travel insurance", answer)
+                self.assertIn("Exclusions and waiting periods", answer)
+                self.assertEqual({source["page"] for source in sources}, {1, 2})
+
+        question = "When does baggage delay coverage start?"
+        answer, sources = source_answer(self.index, "explain more", history=[{"question": question}])
+        self.assertIn("Baggage delay coverage begins after 12 hours", answer)
+        self.assertEqual(sources[0]["page"], 1)
+        self.assertNotIn("Policy overview", answer)
+
+        answer, _ = source_answer(self.index, "What is not covered by the policy?")
+        self.assertIn("Exclusions and waiting periods", answer)
+        self.assertIn("A change of mind is not covered", answer)
+
     def test_another_policy_type_and_invalid_pdf(self):
         index = PolicyIndex({1: "Motor insurance for the insured vehicle. Windscreen repair is limited to 500."})
         self.assertEqual(index.policy_type, "Motor insurance")

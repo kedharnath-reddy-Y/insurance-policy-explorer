@@ -75,17 +75,26 @@ def load_document(pdf):
     return st.session_state.document
 
 
+def activate_ai_for_session_key():
+    st.session_state.policy_ai_enabled = bool(
+        st.session_state.policy_openai_key.strip() or configured("OPENAI_API_KEY")
+    )
+
+
 with st.sidebar:
     st.subheader("Answer settings")
     with st.expander("Enable AI explanations"):
-        session_key = st.text_input("OpenAI API key (optional)", type="password")
+        session_key = st.text_input("OpenAI API key (optional)", type="password",
+                                    key="policy_openai_key", on_change=activate_ai_for_session_key)
         st.caption("A session key is cleared when you remove it or end this browser session.")
     key = session_key.strip() or configured("OPENAI_API_KEY")
-    use_ai = st.toggle("Use AI explanations", value=bool(key), disabled=not key) and bool(key)
+    if "policy_ai_enabled" not in st.session_state:
+        st.session_state.policy_ai_enabled = bool(key)
+    use_ai = st.toggle("Use AI explanations", disabled=not key, key="policy_ai_enabled") and bool(key)
     if use_ai:
         st.caption("Your questions and selected passages are sent to OpenAI. Use a redacted PDF.")
     else:
-        st.caption("Source search works without a key and shows exact policy excerpts.")
+        st.caption("Ask for a policy overview or a specific clause. Enable AI explanations for plain-language summaries.")
     if st.button("Clear conversation"):
         st.session_state.turns = []
 
@@ -138,7 +147,7 @@ with left:
 with right:
     st.subheader("Ask about your policy")
     if not use_ai:
-        st.caption("Source search · page-cited excerpts")
+        st.caption("Answers from your PDF · page citations included")
     a, b, c = st.columns(3)
     brief = a.button("Policy brief", width="stretch")
     exclusions = b.button("What’s excluded?", width="stretch")
@@ -173,7 +182,7 @@ with right:
                     if not answer and not note:
                         note = "The AI reply did not have verifiable page citations. Here are the policy excerpts."
                 if not answer:
-                    answer, sources = source_answer(index, question, overview=brief)
+                    answer, sources = source_answer(index, question, overview=brief, history=turns)
             turn = {"question": question, "answer": answer, "sources": sources, "note": note}
             turns.append(turn)
             show_answer(turn)
