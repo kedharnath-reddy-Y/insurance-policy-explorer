@@ -31,6 +31,16 @@ st.markdown("""
 .policy-hero p {color: #405446; margin: .55rem 0 0;}
 </style>
 """, unsafe_allow_html=True)
+if st.context.theme.type == "dark":
+    st.markdown("""
+    <style>
+    [data-testid="stFileUploaderDropzone"] {background: #202D26; border-color: #688973;}
+    [data-testid="stChatMessage"] {background: #19241E; border-color: #344A3E;}
+    .policy-hero {background: #202F27; color: #E6EFE8; border-color: #385145; border-left-color: #91C9A5;}
+    .policy-hero h1 {color: #E1F1E5;}
+    .policy-hero p {color: #B6CDC0;}
+    </style>
+    """, unsafe_allow_html=True)
 st.markdown("""
 <header class="policy-hero">
   <h1>Insurance Policy Explorer</h1>
