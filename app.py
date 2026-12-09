@@ -8,11 +8,11 @@ from agent import ai_graph, demo_graph
 from policies import DOCUMENTS
 
 SAMPLE = {
-    "allowed_amount": 1200,
-    "cedar_deductible_left": 500,
-    "harbor_deductible_left": 200,
-    "cedar_max_left": 3000,
-    "harbor_max_left": 4000,
+    "allowed_amount": 1200.0,
+    "cedar_deductible_left": 500.0,
+    "harbor_deductible_left": 200.0,
+    "cedar_max_left": 3000.0,
+    "harbor_max_left": 4000.0,
     "authorized": True,
 }
 
@@ -31,6 +31,10 @@ def setting(name):
         return None
 
 
+def show_answer(text):
+    st.markdown(text.replace("$", r"\$"))
+
+
 def show_trace(messages):
     results = [message for message in messages if isinstance(message, ToolMessage)]
     if not results:
@@ -46,7 +50,7 @@ def show_trace(messages):
             if "sources" in output:
                 for item in output["sources"]:
                     st.markdown(f'**{item["source"]}**')
-                    st.write(item["text"])
+                    show_answer(item["text"])
             else:
                 st.json(output, expanded=False)
 
@@ -64,7 +68,7 @@ with demo_tab:
         if submit and question.strip():
             graph = demo_graph("search", plan)
             messages = graph.invoke({"messages": [HumanMessage(content=question)]})["messages"]
-            st.markdown(messages[-1].content)
+            show_answer(messages[-1].content)
             show_trace(messages)
     else:
         st.write("Example scenario for one covered, in-network outpatient MRI. All amounts are in USD.")
@@ -85,12 +89,13 @@ with demo_tab:
                                                value=initial.get(name), key=f"{suffix}-{name}")
             authorization = st.selectbox("Prior authorization", ["Unknown", "Yes", "No"],
                                          index=1 if use_sample else 0)
+            inputs["in_network"] = True
             inputs["authorized"] = {"Unknown": None, "Yes": True, "No": False}[authorization]
             submit = st.form_submit_button("Compare costs", type="primary")
         if submit:
             graph = demo_graph("mri", inputs=inputs)
             messages = graph.invoke({"messages": [HumanMessage(content="Compare MRI costs.")]})["messages"]
-            st.markdown(messages[-1].content)
+            show_answer(messages[-1].content)
             show_trace(messages)
 
 with chat_tab:
@@ -106,7 +111,7 @@ with chat_tab:
             with st.chat_message("user"):
                 st.write(turn[0].content)
             with st.chat_message("assistant"):
-                st.markdown(turn[-1].content)
+                show_answer(turn[-1].content)
                 show_trace(turn)
 
         prompt = st.chat_input("Ask about either plan", max_chars=700)
@@ -130,11 +135,11 @@ with chat_tab:
                 else:
                     turn = messages[len(history):]
                     st.session_state.insurance_turns.append(turn)
-                    st.markdown(turn[-1].content)
+                    show_answer(turn[-1].content)
                     show_trace(turn)
 
 with policies_tab:
     for doc in DOCUMENTS:
         with st.expander(doc.metadata["source"]):
-            st.write(doc.page_content)
+            show_answer(doc.page_content)
     st.caption("The fictional examples use the format of the [CMS Summary of Benefits and Coverage](https://www.cms.gov/marketplace/health-plans-issuers/summary-benefits-coverage).")

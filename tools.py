@@ -2,7 +2,7 @@ import json
 from math import isfinite
 from typing import Literal
 
-from langchain_core.tools import tool
+from langchain.tools import tool
 
 from policies import PLANS, retrieve
 
@@ -21,12 +21,13 @@ def compare_mri_cost(
     cedar_max_left: float | None = None,
     harbor_max_left: float | None = None,
     authorized: bool | None = None,
+    in_network: bool | None = None,
 ) -> str:
     """Estimate one covered in-network outpatient MRI for both plans in USD.
 
     Use the negotiated allowed amount, the remaining deductible and remaining
     out-of-pocket maximum for each plan, and whether prior authorization is in
-    place. Do not supply missing values on the user's behalf.
+    place. Confirm that the service is in network. Do not supply missing values on the user's behalf.
     """
     values = {
         "allowed amount": allowed_amount,
@@ -35,8 +36,11 @@ def compare_mri_cost(
         "Cedar remaining out-of-pocket maximum": cedar_max_left,
         "Harbor remaining out-of-pocket maximum": harbor_max_left,
         "whether prior authorization is in place": authorized,
+        "whether the service is in network": in_network,
     }
     missing = [label for label in values if values[label] is None]
+    if in_network is False:
+        return json.dumps({"message": "This calculator covers in-network MRI scenarios only."})
     if authorized is False:
         return json.dumps({"message": "Both plans require prior authorization. No estimate for this case."})
     if missing:

@@ -1,0 +1,5 @@
+langchain==1.5.2
+langgraph==1.2.24
+langchain-openai==1.8.8
+scikit-learn==1.8.0
+streamlit==1.67.0
