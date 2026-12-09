@@ -1,0 +1,22 @@
+{
+  "cedar": {
+    "name": "Cedar PPO",
+    "deductible": 500,
+    "out_of_pocket_max": 3500,
+    "mri_coinsurance": 0.20,
+    "sections": {
+      "Office visits": "In-network primary care costs a $25 copay. In-network specialist visits cost a $50 copay. The deductible does not apply to these office visit copays.",
+      "Exclusions": "Cosmetic procedures and routine adult dental care are excluded. Out-of-network services may have separate rules. This sample does not provide rates for them."
+    }
+  },
+  "harbor": {
+    "name": "Harbor HMO",
+    "deductible": 1000,
+    "out_of_pocket_max": 5000,
+    "mri_coinsurance": 0.30,
+    "sections": {
+      "Office visits": "In-network primary care costs a $15 copay. In-network specialist visits cost a $35 copay and require a primary care referral. The deductible does not apply to these office visit copays.",
+      "Exclusions": "Cosmetic procedures and routine adult dental care are excluded. Non-emergency out-of-network care is excluded."
+    }
+  }
+}
