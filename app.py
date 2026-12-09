@@ -12,16 +12,23 @@ st.markdown("""
 <style>
 .stMainBlockContainer {max-width: 1150px; padding-top: 2.7rem;}
 [data-testid="stFileUploaderDropzone"] {
-  border: 1px dashed #8eabd3; border-radius: 12px; min-height: 112px;
+  background: #F3F5EA; border: 1px dashed #7A907B;
+  border-radius: 12px; min-height: 112px;
 }
-[data-testid="stChatMessage"] {border: 1px solid #d9e3f2; border-radius: 14px;}
+[data-testid="stChatMessage"] {
+  background: #FFFDF7; border: 1px solid #DCE1D2; border-radius: 14px;
+}
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px;}
 .policy-hero {
-  padding: 1.55rem 1.65rem; margin-bottom: 1rem; border-radius: 16px;
-  background: linear-gradient(118deg,#142b50,#214b79); color: #fff;
+  padding: clamp(1.35rem, 4vw, 2.6rem); margin-bottom: 1rem;
+  border: 1px solid #D9DFCB; border-left: 5px solid #28604A;
+  border-radius: 16px; background: #E9EDDD; color: #1D2C22;
 }
-.policy-hero h1 {color:#fff; margin:0; padding:0; font-size:2.1rem;}
-.policy-hero p {color:#e0ebfc; margin:.45rem 0 0;}
+.policy-hero h1 {
+  color: #173C2B; margin: 0; padding: 0; font-family: Georgia, serif;
+  font-size: clamp(1.85rem, 5vw, 3.1rem); font-weight: 500; letter-spacing: -.025em;
+}
+.policy-hero p {color: #405446; margin: .55rem 0 0;}
 </style>
 """, unsafe_allow_html=True)
 st.markdown("""
