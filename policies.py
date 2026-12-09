@@ -39,16 +39,20 @@ def search_text(text):
     return re.sub(r"\b\w+\b", lambda match: words.get(match[0], match[0]), text.lower())
 
 
-def scanned_text(pdf, page_index):
+def render_policy_page(pdf, number, scale=1.5):
     import pypdfium2
-    import pytesseract
 
-    # PDFium rendering is serialized. OCR runs outside the lock.
     with OCR_LOCK:
         with pypdfium2.PdfDocument(pdf) as document:
-            with closing(document[page_index]) as page:
-                with closing(page.render(scale=2.3)) as bitmap:
-                    image = bitmap.to_pil().copy()
+            with closing(document[number - 1]) as page:
+                with closing(page.render(scale=scale)) as bitmap:
+                    return bitmap.to_pil().copy()
+
+
+def scanned_text(pdf, page_index):
+    import pytesseract
+
+    image = render_policy_page(pdf, page_index + 1, scale=2.3)
     return pytesseract.image_to_string(image, lang="eng", timeout=8)
 
 

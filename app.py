@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from agent import ai_answer, source_answer
-from policies import MAX_MB, MAX_PAGES, PolicyIndex, read_pdf
+from policies import MAX_MB, MAX_PAGES, PolicyIndex, read_pdf, render_policy_page
 
 st.set_page_config(page_title="Insurance Policy Explorer", page_icon="📄", layout="wide")
 st.markdown("""
@@ -59,6 +59,21 @@ def show_answer(turn):
                     st.markdown(f'**PDF page {source["page"]}**')
                     st.text(source["text"])
                     seen.add(key)
+
+
+@st.dialog("Policy pages", width="large")
+def view_policy_pages(pdf, index, count):
+    page = st.selectbox("PDF page", range(1, count + 1))
+    with st.container(height=480, border=False):
+        try:
+            image = render_policy_page(pdf, page)
+        except (RuntimeError, OSError, ValueError):
+            st.text(index.pages.get(page, "This page could not be displayed."))
+        else:
+            st.image(image, width="stretch")
+    with st.expander("Copy extracted text"):
+        with st.container(height=230, border=False):
+            st.text(index.pages.get(page, "No text was extracted from this page."))
 
 
 def load_document(pdf):
@@ -140,9 +155,8 @@ with left:
             pages = ", ".join(str(page) for page in unreadable[:12])
             st.warning(f"Text may be incomplete on PDF pages {pages}" +
                        (" and others." if len(unreadable) > 12 else "."))
-        with st.expander("Browse extracted pages"):
-            page = st.selectbox("PDF page", list(index.pages))
-            st.text(index.pages[page][:6500])
+        if st.button("View policy pages", width="stretch"):
+            view_policy_pages(pdf, index, count)
 
 with right:
     st.subheader("Ask about your policy")
