@@ -1,58 +1,141 @@
-import json
-from pathlib import Path
+import io
+import re
+import shutil
+from contextlib import closing
+from threading import Lock
+from time import monotonic
 
 from langchain_core.documents import Document
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-PLANS = json.loads((Path(__file__).parent / "data" / "plans.json").read_text())
+MAX_MB = 25
+MAX_PAGES = 150
+OCR_LOCK = Lock()
+
+POLICY_TYPES = {
+    "Health insurance": ["health insurance", "health plan", "coinsurance", "copayment", "out-of-pocket", "mediclaim", "cashless hospitalization"],
+    "Motor insurance": ["motor insurance", "auto insurance", "private car", "insured vehicle", "motor vehicle", "own damage"],
+    "Home or property insurance": ["homeowners", "home insurance", "dwelling coverage", "personal property", "building insurance"],
+    "Travel insurance": ["travel insurance", "trip cancellation", "trip interruption", "baggage delay", "insured trip"],
+    "Life insurance": ["life insurance", "death benefit", "policyholder's death", "sum assured", "term life"],
+    "Business or liability insurance": ["commercial general liability", "professional indemnity", "public liability", "business insurance"],
+}
+
+TOPICS = {
+    "Coverage": "what is covered benefits insured events scope of cover",
+    "Exclusions and waiting periods": "exclusions not covered limitations waiting period conditions",
+    "Costs and limits": "deductible excess copay premium sum insured maximum benefit limits",
+    "Making a claim": "how to file claim notice notify documents deadline claims procedure",
+}
 
 
-def policy_documents():
-    """Make one searchable document per policy section, with a source label."""
-    documents = []
-    for plan_id, plan in PLANS.items():
-        sections = dict(plan["sections"])
-        deductible = plan["deductible"]
-        maximum = plan["out_of_pocket_max"]
-        rate = plan["mri_coinsurance"]
-        sections["Annual limits"] = (
-            f"The individual in-network deductible is ${deductible:,}. "
-            f"The individual in-network out-of-pocket maximum is ${maximum:,}."
-        )
-        sections["MRI and imaging"] = (
-            "Covered in-network outpatient MRI scans require prior authorization. "
-            f"After the deductible, the member pays {rate:.0%} coinsurance on the "
-            "remaining allowed amount, up to the remaining in-network out-of-pocket maximum."
-        )
-        for heading, text in sections.items():
-            source = f'{plan["name"]} / {heading}'
-            documents.append(Document(page_content=text, metadata={"plan": plan_id, "source": source}))
-    return documents
+def search_text(text):
+    words = {"claims": "claim", "claiming": "claim", "notification": "notify",
+             "notified": "notify", "copayment": "copay", "copayments": "copay",
+             "exclusions": "exclusion", "excluded": "exclusion", "limits": "limit",
+             "deductibles": "deductible"}
+    return re.sub(r"\b\w+\b", lambda match: words.get(match[0], match[0]), text.lower())
 
 
-DOCUMENTS = policy_documents()
-VECTORIZER = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-INDEX = VECTORIZER.fit_transform(
-    [doc.metadata["source"] + " " + doc.page_content for doc in DOCUMENTS]
-)
+def scanned_text(pdf, page_index):
+    import pypdfium2
+    import pytesseract
+
+    # PDFium rendering is serialized. OCR runs outside the lock.
+    with OCR_LOCK:
+        with pypdfium2.PdfDocument(pdf) as document:
+            with closing(document[page_index]) as page:
+                with closing(page.render(scale=2.3)) as bitmap:
+                    image = bitmap.to_pil().copy()
+    return pytesseract.image_to_string(image, lang="eng", timeout=8)
 
 
-def retrieve(query, plan="both"):
-    """Return the two strongest matching sections per requested plan."""
-    vector = VECTORIZER.transform([query])
-    # TF-IDF vectors are normalized, so their dot product gives cosine similarity.
-    scores = (INDEX @ vector.T).toarray().ravel()
-    ranked = scores.argsort()[::-1]
-    results = []
-    for plan_id in PLANS:
-        if plan not in ("both", plan_id):
-            continue
-        count = 0
-        for i in ranked:
-            doc = DOCUMENTS[i]
-            if doc.metadata["plan"] == plan_id and scores[i] > 0:
-                results.append({"source": doc.metadata["source"], "text": doc.page_content})
-                count += 1
-                if count == 2:
+def read_pdf(pdf):
+    if len(pdf) > MAX_MB * 1024 * 1024:
+        raise ValueError(f"Use a PDF smaller than {MAX_MB} MB.")
+    try:
+        reader = PdfReader(io.BytesIO(pdf))
+        if reader.is_encrypted:
+            raise ValueError("This PDF is password protected. Upload an unlocked copy.")
+        count = len(reader.pages)
+    except (PdfReadError, OSError) as error:
+        raise ValueError("This file could not be opened as a PDF.") from error
+    if count > MAX_PAGES:
+        raise ValueError(f"Use a PDF with {MAX_PAGES} pages or fewer.")
+    pages, scanned, unreadable = {}, [], []
+    can_ocr = bool(shutil.which("tesseract"))
+    deadline = monotonic() + 55
+    for number, page in enumerate(reader.pages, start=1):
+        try:
+            text = page.extract_text().strip()
+        except (PdfReadError, ValueError, TypeError):
+            text = ""
+        if len(re.findall(r"\w", text)) < 35:
+            if can_ocr and monotonic() < deadline:
+                try:
+                    candidate = scanned_text(pdf, number - 1).strip()
+                    if len(candidate) > len(text):
+                        text = candidate
+                        scanned.append(number)
+                except (RuntimeError, OSError, ValueError):
+                    pass
+            if number not in scanned:
+                unreadable.append(number)
+        if text:
+            pages[number] = text
+    if not pages:
+        raise ValueError("No readable text was found. Try a clearer scan or a searchable PDF.")
+    return pages, count, scanned, unreadable
+
+
+def identify_policy(pages):
+    opening = " ".join(list(pages.values())[:2]).lower()
+    entire = " ".join(pages.values()).lower()
+    scores = {}
+    for label, phrases in POLICY_TYPES.items():
+        scores[label] = sum((phrase in opening) * 2 + (phrase in entire) for phrase in phrases)
+    ranked = sorted(scores, key=scores.get, reverse=True)
+    if scores[ranked[0]] < 3 or scores[ranked[0]] == scores[ranked[1]]:
+        return "Policy type unclear"
+    return ranked[0]
+
+
+class PolicyIndex:
+    def __init__(self, pages):
+        self.pages = pages
+        self.policy_type = identify_policy(pages)
+        self.chunks = []
+        for number, text in pages.items():
+            words = text.split()
+            for start in range(0, len(words), 115):
+                chunk = " ".join(words[start:start + 150])
+                self.chunks.append(Document(page_content=chunk, metadata={"page": number}))
+                if start + 150 >= len(words):
                     break
-    return results
+        self.vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english",
+                                          token_pattern=r"(?u)\b\w+\b", max_features=30000)
+        try:
+            self.vectors = self.vectorizer.fit_transform([search_text(item.page_content) for item in self.chunks])
+        except ValueError as error:
+            raise ValueError("There is not enough readable text to search this PDF.") from error
+
+    def search(self, query, limit=5):
+        query_vector = self.vectorizer.transform([search_text(query[:800])])
+        # Normalized TF-IDF vectors use the dot product for cosine similarity.
+        scores = (self.vectors @ query_vector.T).toarray().ravel()
+        results = []
+        seen = set()
+        for index in scores.argsort()[::-1]:
+            if scores[index] < 0.055:
+                break
+            chunk = self.chunks[index]
+            text = chunk.page_content
+            if text in seen:
+                continue
+            results.append({"page": chunk.metadata["page"], "text": text})
+            seen.add(text)
+            if len(results) == limit:
+                break
+        return results

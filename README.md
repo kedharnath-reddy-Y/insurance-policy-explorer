@@ -1,10 +1,12 @@
 # Insurance Policy Explorer
 
-Compare two fictional health plans with cited policy search and an in-network outpatient MRI calculator. The sample plans use the format of the [CMS Summary of Benefits and Coverage](https://www.cms.gov/marketplace/health-plans-issuers/summary-benefits-coverage).
+Upload an insurance policy PDF and ask about coverage, exclusions, waiting periods, limits, or claims. Answers refer to the physical PDF page numbers, starting at page 1. The app recognizes common policy types when there is enough evidence and can still search documents it cannot classify.
+
+[Open the live Streamlit app](https://insurance-policy-explorer.streamlit.app/)
 
 ## Run in VS Code
 
-Open this folder in VS Code and select a Python 3.13 interpreter. In the terminal:
+Open this folder and select a Python 3.13 interpreter. In the integrated terminal:
 
 ```bash
 python3.13 -m venv .venv
@@ -13,25 +15,19 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-**Policy demo** works without an API key. Search for specialist copays, compare MRI costs with the sample numbers, or switch off sample amounts to see the missing-input response. Expand **Tool calls and sources** to inspect what the graph received.
+Use **Try a sample policy** or drag one PDF into the uploader. Try **Policy brief**, **What’s excluded?**, or your own question. The included travel policy is fictional. Source Search works without a key and returns relevant excerpts. The app supports text PDFs up to 25 MB and 150 pages. Scanned pages use English OCR when Tesseract is installed. Install Tesseract locally on macOS with `brew install tesseract`; Streamlit Cloud installs it from `packages.txt`. A warning lists pages whose text may be incomplete.
 
-## Enable AI chat
+## Read the code
 
-Set `OPENAI_API_KEY` in your environment or create `.streamlit/secrets.toml` locally with:
+1. **`policies.py`** reads PDF pages, uses OCR when needed, identifies likely policy type, and makes overlapping LangChain document chunks. TF-IDF ranks the chunks and keeps their page metadata.
+2. **`tools.py`** defines the LangChain tools for finding passages and reading a specific page.
+3. **`agent.py`** uses LangGraph messages and a ToolNode to run retrieval, return ToolMessages, and check that cited pages came from the tools. In AI mode the model chooses the search and page-reading calls.
+4. **`app.py`** handles uploading, per-session document and chat state, and source display. **`checks.py`** tests retrieval, invalid PDFs, and the agent loop with a simulated model.
 
-```toml
-OPENAI_API_KEY = "your-key"
-OPENAI_MODEL = "gpt-4o-mini"
-```
+Run checks with `python checks.py`.
 
-The secrets file is ignored by Git. For a deployment you own, add the setting in Streamlit's app secrets. Each enabled AI request may use your provider quota. Without a configured key the hosted app runs the policy demo.
+## Enable AI explanations
 
-## Follow the code
+Enter an OpenAI key in **Answer settings → Enable AI explanations**, then turn on **Use AI explanations**. The app also accepts `OPENAI_API_KEY` from the local environment or Streamlit secrets. `OPENAI_MODEL` is optional. A key entered in the sidebar is held in that browser session on the app server and stays out of the repository. AI mode sends your question and selected policy passages to OpenAI, so use a redacted PDF. Source Search reads the PDF on the app server without calling OpenAI.
 
-1. **`data/plans.json`** has the fictional plan facts. The same facts drive the readable policy sections and the calculator.
-2. **`policies.py`** makes one LangChain document per section and ranks matching sections with an in-memory TF-IDF index. It returns the source label and text together.
-3. **`tools.py`** has the selected-plan policy search and the cost calculator. The calculator requires the same negotiated allowed amount for both plans, both remaining deductibles and out-of-pocket limits, in-network status, and prior authorization. It returns an estimate for one covered outpatient MRI.
-4. **`agent.py`** connects a LangGraph assistant node and a ToolNode using MessagesState. In the key-free demo, the workflow selects the tools. In AI chat, the language model selects tools from the conversation, receives ToolMessages, and can ask a follow-up.
-5. **`app.py`** is the Streamlit interface. **`checks.py`** verifies retrieval, calculator boundaries, and the message loop without calling an LLM service.
-
-Run local checks with `python checks.py`. The Streamlit deployment uses `main`, `app.py`, and Python 3.13.
+Coverage answers are useful for reading the document and identifying what to confirm with an insurer. PDF scan quality, tables, and policy wording can affect extraction and retrieval.

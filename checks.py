@@ -1,54 +1,62 @@
-import json
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage
 
-from agent import demo_graph
-from tools import compare_mri_cost, search_policies
+from agent import ai_answer, source_answer
+from policies import PolicyIndex, read_pdf
+
+SAMPLE = Path(__file__).parent / "data" / "example-policy.pdf"
 
 
 class PolicyChecks(unittest.TestCase):
     def setUp(self):
-        self.inputs = {
-            "allowed_amount": 1200,
-            "cedar_deductible_left": 500,
-            "harbor_deductible_left": 200,
-            "cedar_max_left": 3000,
-            "harbor_max_left": 4000,
-            "authorized": True,
-            "in_network": True,
-        }
+        pages, self.count, self.scans, _ = read_pdf(SAMPLE.read_bytes())
+        self.index = PolicyIndex(pages)
 
-    def test_retrieval_respects_plan_and_missing_terms(self):
-        results = json.loads(search_policies.invoke({"query": "specialist copay", "plan": "harbor"}))["sources"]
-        self.assertEqual(results[0]["source"], "Harbor HMO / Office visits")
-        self.assertTrue(all(row["source"].startswith("Harbor HMO") for row in results))
-        missing = json.loads(search_policies.invoke({"query": "helicopter bicycle"}))
-        self.assertEqual(missing["sources"], [])
+    def test_text_pdf_and_claim_citation(self):
+        self.assertEqual(self.count, 2)
+        self.assertEqual(self.scans, [])
+        self.assertEqual(self.index.policy_type, "Travel insurance")
+        answer, sources = source_answer(self.index, "What is the deadline to notify the claims team?")
+        self.assertIn("30 calendar days", answer)
+        self.assertEqual(sources[0]["page"], 2)
+        self.assertIn("[p. 2]", answer)
 
-    def test_calculator_estimates_and_limit(self):
-        result = json.loads(compare_mri_cost.invoke(self.inputs))
-        self.assertEqual([row["estimated_cost"] for row in result["estimates"]], [640, 500])
-        self.inputs["cedar_max_left"] = 50
-        result = json.loads(compare_mri_cost.invoke(self.inputs))
-        self.assertEqual(result["estimates"][0]["estimated_cost"], 50)
+    def test_overview_and_missing_answer(self):
+        brief, evidence = source_answer(self.index, "Summarize the policy", overview=True)
+        self.assertIn("Exclusions and waiting periods", brief)
+        self.assertIn("Making a claim", brief)
+        self.assertTrue(evidence)
+        answer, evidence = source_answer(self.index, "bonsai horticulture")
+        self.assertIn("didn’t find", answer)
+        self.assertEqual(evidence, [])
 
-    def test_calculator_asks_or_stops(self):
-        self.assertIn("provide allowed amount", json.loads(compare_mri_cost.invoke({}))["message"])
-        self.inputs["in_network"] = False
-        self.assertIn("in-network MRI", json.loads(compare_mri_cost.invoke(self.inputs))["message"])
-        self.inputs["in_network"] = True
-        self.inputs["authorized"] = False
-        self.assertIn("prior authorization", json.loads(compare_mri_cost.invoke(self.inputs))["message"])
+    def test_another_policy_type_and_invalid_pdf(self):
+        index = PolicyIndex({1: "Motor insurance for the insured vehicle. Windscreen repair is limited to 500."})
+        self.assertEqual(index.policy_type, "Motor insurance")
+        self.assertIn("500", index.search("windscreen")[0]["text"])
+        with self.assertRaises(ValueError):
+            read_pdf(b"not a PDF")
 
-    def test_graph_calls_both_tools_and_returns_estimates(self):
-        graph = demo_graph("mri", inputs=self.inputs)
-        result = graph.invoke({"messages": [HumanMessage(content="Compare a sample MRI.")]})
-        messages = result["messages"]
-        names = [m.name for m in messages if isinstance(m, ToolMessage)]
-        self.assertEqual(names, ["search_policies", "compare_mri_cost"])
-        self.assertIn("$640.00", messages[-1].content)
-        self.assertIn("$500.00", messages[-1].content)
+    def test_model_tools_and_citations(self):
+        calls = [
+            AIMessage(content="", tool_calls=[{"name": "search_policy", "args": {"query": "claims notice"},
+                                               "id": "search"}]),
+            AIMessage(content="", tool_calls=[{"name": "read_policy_page", "args": {"page": 2},
+                                               "id": "read"}]),
+            AIMessage(content="Notify the claims team within 30 calendar days. [p. 2]"),
+        ]
+        with patch("langchain_openai.ChatOpenAI") as provider:
+            model = provider.return_value.bind_tools.return_value
+            model.invoke.side_effect = calls
+            answer, sources = ai_answer(self.index, "Claims deadline?", [], "test", "test")
+            self.assertIn("[p. 2]", answer)
+            self.assertTrue(all(source["page"] == 2 for source in sources))
+            self.assertEqual(model.invoke.call_args.args[0][-1].tool_call_id, "read")
+            model.invoke.side_effect = calls[:1] + [AIMessage(content="Wrong page [p. 999]")]
+            self.assertEqual(ai_answer(self.index, "Claims deadline?", [], "test", "test"), (None, []))
 
 
 if __name__ == "__main__":

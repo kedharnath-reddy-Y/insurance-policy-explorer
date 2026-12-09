@@ -3,3 +3,6 @@ langgraph==1.2.24
 langchain-openai==1.8.8
 scikit-learn==1.8.0
 streamlit==1.67.0
+pypdf==6.11.0
+pypdfium2==5.7.1
+pytesseract==0.3.13
