@@ -12,35 +12,25 @@ st.markdown("""
 <style>
 .stMainBlockContainer {max-width: 1150px; padding-top: 2.7rem;}
 [data-testid="stFileUploaderDropzone"] {
-  background: #F3F5EA; border: 1px dashed #7A907B;
+  background: light-dark(#F3F5EA, #202D26); border: 1px dashed light-dark(#7A907B, #688973);
   border-radius: 12px; min-height: 112px;
 }
 [data-testid="stChatMessage"] {
-  background: #FFFDF7; border: 1px solid #DCE1D2; border-radius: 14px;
+  background: light-dark(#FFFDF7, #19241E); border: 1px solid light-dark(#DCE1D2, #344A3E); border-radius: 14px;
 }
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px;}
 .policy-hero {
   padding: clamp(1.35rem, 4vw, 2.6rem); margin-bottom: 1rem;
-  border: 1px solid #D9DFCB; border-left: 5px solid #28604A;
-  border-radius: 16px; background: #E9EDDD; color: #1D2C22;
+  border: 1px solid light-dark(#D9DFCB, #385145); border-left: 5px solid light-dark(#28604A, #91C9A5);
+  border-radius: 16px; background: light-dark(#E9EDDD, #202F27); color: light-dark(#1D2C22, #E6EFE8);
 }
 .policy-hero h1 {
-  color: #173C2B; margin: 0; padding: 0; font-family: Georgia, serif;
+  color: light-dark(#173C2B, #E1F1E5); margin: 0; padding: 0; font-family: Georgia, serif;
   font-size: clamp(1.85rem, 5vw, 3.1rem); font-weight: 500; letter-spacing: -.025em;
 }
-.policy-hero p {color: #405446; margin: .55rem 0 0;}
+.policy-hero p {color: light-dark(#405446, #B6CDC0); margin: .55rem 0 0;}
 </style>
 """, unsafe_allow_html=True)
-if st.context.theme.type == "dark":
-    st.markdown("""
-    <style>
-    [data-testid="stFileUploaderDropzone"] {background: #202D26; border-color: #688973;}
-    [data-testid="stChatMessage"] {background: #19241E; border-color: #344A3E;}
-    .policy-hero {background: #202F27; color: #E6EFE8; border-color: #385145; border-left-color: #91C9A5;}
-    .policy-hero h1 {color: #E1F1E5;}
-    .policy-hero p {color: #B6CDC0;}
-    </style>
-    """, unsafe_allow_html=True)
 st.markdown("""
 <header class="policy-hero">
   <h1>Insurance Policy Explorer</h1>
