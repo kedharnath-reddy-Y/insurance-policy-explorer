@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from langchain_core.messages import AIMessage
 
-from agent import UnverifiedReview, ai_answer
+from agent import UnverifiedReview, ai_answer, format_answer, normalize_citations
 from policies import PolicyIndex, read_pdf
 from tools import policy_tools, review_evidence
 
@@ -38,6 +38,20 @@ class PolicyChecks(unittest.TestCase):
         self.assertEqual(result["sources"][0]["page"], 2)
         result = json.loads(search.invoke({"query": "baggage delay benefits"}))
         self.assertEqual(result["sources"][0]["page"], 1)
+
+    def test_answer_format_and_page_ranges(self):
+        table = (
+            "| Topic | What it says | Why it matters |\n|---|---|---|\n"
+            "| Exclusions | Waiver required [p. 2] | Check the schedule |"
+        )
+        answer = format_answer(table)
+        self.assertIn("**Exclusions**", answer)
+        self.assertIn("**What it says:** Waiver required [p. 2]", answer)
+        self.assertIn("**Why it matters:** Check the schedule", answer)
+        self.assertNotIn("|", answer)
+        self.assertEqual(normalize_citations("[pp. 28–29]"), "[p. 28] [p. 29]")
+        with self.assertRaises(UnverifiedReview):
+            normalize_citations("Valid [p. 12] but reversed [p. 32-21]")
 
     def test_model_reviews_evidence_and_rejects_wrong_page(self):
         review = AIMessage(content="", tool_calls=[{"name": "review_policy", "args": {}, "id": "review"}])
