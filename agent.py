@@ -102,7 +102,7 @@ def normalize_citations(answer):
                 return " ".join(f"[p. {page}]" for page in range(start, end + 1))
         raise UnverifiedReview("The answer contained an ambiguous PDF page reference.")
 
-    return re.sub(r"\[(?:pp?\.|pages?\s+)\s*([^\]\n]+)\]", expand, answer, flags=re.I)
+    return re.sub(r"[\[【](?:pp?\.|pages?\s+)\s*([^\]】\n]+)[\]】]", expand, answer, flags=re.I)
 
 
 def cited_sources(answer, messages):

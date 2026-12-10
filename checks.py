@@ -50,6 +50,7 @@ class PolicyChecks(unittest.TestCase):
         self.assertIn("**Why it matters:** Check the schedule", answer)
         self.assertNotIn("|", answer)
         self.assertEqual(normalize_citations("[pp. 28–29]"), "[p. 28] [p. 29]")
+        self.assertEqual(normalize_citations("Delayed baggage【p. 1】."), "Delayed baggage[p. 1].")
         with self.assertRaises(UnverifiedReview):
             normalize_citations("Valid [p. 12] but reversed [p. 32-21]")
 
