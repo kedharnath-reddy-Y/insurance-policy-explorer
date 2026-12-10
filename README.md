@@ -6,7 +6,7 @@ Upload an insurance policy and ask the AI to explain it, point out restrictive t
 
 ## Try it
 
-Upload a redacted PDF or click **Try a sample policy**. Add an OpenAI API key under **AI connection** if the host has not configured one. The visiting user can enter a key for their session. An app owner can configure `OPENAI_API_KEY` in [Streamlit Secrets](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management) to enable AI for visitors, whose requests then use that key's quota. AI analysis sends the question and selected policy passages to OpenAI.
+Upload a redacted PDF or click **Try a sample policy**. Add a Groq or OpenAI API key under **AI connection** if the host has not configured one. The visiting user can enter a key for their session. An app owner can configure `GROQ_API_KEY` or `OPENAI_API_KEY` in [Streamlit Secrets](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management) to enable AI for visitors, whose requests then use that key's quota. AI analysis sends the question and selected policy passages to the selected provider.
 
 - **Summarize policy** explains the main coverage and conditions.
 - **Review fine print** looks for exclusions, sublimits, optional benefits, and conditions worth checking.
@@ -27,7 +27,7 @@ python checks.py
 python -m streamlit run app.py
 ```
 
-For local scans on macOS, install Tesseract with `brew install tesseract`. Streamlit Cloud loads it from `packages.txt`. Locally, the app also reads `OPENAI_API_KEY` from the environment or `.streamlit/secrets.toml`. `OPENAI_MODEL` is optional. The secrets file is ignored by Git.
+For local scans on macOS, install Tesseract with `brew install tesseract`. Streamlit Cloud loads it from `packages.txt`. Locally, the app also reads `GROQ_API_KEY` or `OPENAI_API_KEY` from the environment or `.streamlit/secrets.toml`. `GROQ_MODEL` and `OPENAI_MODEL` are optional. The secrets file is ignored by Git.
 
 ## Read the code
 

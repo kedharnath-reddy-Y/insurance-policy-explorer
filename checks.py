@@ -49,13 +49,18 @@ class PolicyChecks(unittest.TestCase):
         with patch("agent.ChatOpenAI") as provider:
             model = provider.return_value.bind_tools.return_value
             model.invoke.side_effect = [review, read, answer]
-            reply, sources = ai_answer(self.index, "What could block a claim?", [], "test", "test", steps.append)
+            reply, sources = ai_answer(self.index, "What could block a claim?", [], "gsk_test", "test", steps.append)
+            self.assertEqual(provider.call_args.kwargs["base_url"], "https://api.groq.com/openai/v1")
             self.assertEqual(steps, ["review_policy", "read_policy_page"])
             self.assertEqual(reply, answer.content)
             self.assertTrue(all(source["page"] == 2 for source in sources))
             self.assertEqual(model.invoke.call_args_list[0].kwargs["tool_choice"], "required")
             self.assertEqual(model.invoke.call_args.args[0][-1].tool_call_id, "read")
-            model.invoke.side_effect = [review, AIMessage(content="Wrong page [p. 999]")]
+            model.invoke.side_effect = [review, AIMessage(content="Missing citations"), answer]
+            reply, sources = ai_answer(self.index, "Claims deadline?", [], "test", "test")
+            self.assertEqual(reply, answer.content)
+            invalid = AIMessage(content="Wrong page [p. 999]")
+            model.invoke.side_effect = [review, invalid, invalid]
             with self.assertRaises(UnverifiedReview):
                 ai_answer(self.index, "Claims deadline?", [], "test", "test")
 

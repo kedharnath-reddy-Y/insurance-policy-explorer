@@ -92,13 +92,15 @@ def load_document(pdf):
 
 with st.sidebar:
     st.subheader("AI connection")
-    host_key = configured("OPENAI_API_KEY")
-    if host_key:
-        st.caption("OpenAI is configured for this app.")
-    session_key = st.text_input("OpenAI API key", type="password", key="policy_openai_key",
+    host_key = configured("GROQ_API_KEY") or configured("OPENAI_API_KEY")
+    session_key = st.text_input("API key (Groq or OpenAI)", type="password", key="policy_openai_key",
                                 help="Use your own key for this browser session.")
-    key = session_key.strip() or host_key
-    st.caption("AI reviews send your question and selected policy passages to OpenAI. Use a redacted PDF.")
+    key = session_key.strip() or host_key or ""
+    provider = "Groq" if key.startswith("gsk_") else "OpenAI"
+    if key:
+        st.caption(f"Reviews send your question and selected passages to {provider}. Use a redacted PDF.")
+    else:
+        st.caption("A Groq or OpenAI key enables AI review for this session.")
     if st.button("Clear conversation"):
         st.session_state.turns = []
 
@@ -150,7 +152,7 @@ with left:
 with right:
     st.subheader("Ask about your policy")
     if not key:
-        st.info("Enter an OpenAI API key under **AI connection** to start the review.")
+        st.info("Enter a Groq or OpenAI API key under **AI connection** to start the review.")
     a, b, c = st.columns(3)
     brief = a.button("Summarize policy", width="stretch", disabled=not key)
     risks = b.button("Review fine print", width="stretch", disabled=not key)
@@ -177,15 +179,18 @@ with right:
                 }
                 turn = {"question": question, "answer": "", "sources": []}
                 try:
-                    model = configured("OPENAI_MODEL") or "gpt-4o-mini"
+                    if provider == "Groq":
+                        model = configured("GROQ_MODEL") or "openai/gpt-oss-120b"
+                    else:
+                        model = configured("OPENAI_MODEL") or "gpt-4o-mini"
                     answer, sources = ai_answer(index, question, older_turns, key, model,
                                                 on_tool=lambda name: status.write(steps[name]))
                     turn["answer"] = answer
                     turn["sources"] = sources
                 except AuthenticationError:
-                    turn["answer"] = "OpenAI rejected the key. Check it under **AI connection** and submit the question again."
+                    turn["answer"] = f"{provider} rejected the key. Check it under **AI connection** and submit the question again."
                 except RateLimitError:
-                    turn["answer"] = "OpenAI could not process this request. Check your API quota or try again shortly."
+                    turn["answer"] = f"{provider} could not process this request. Check your API quota or try again shortly."
                 except (UnverifiedReview, GraphRecursionError) as error:
                     turn["answer"] = (str(error) if isinstance(error, UnverifiedReview) else
                                       "The review needed too many steps. Ask about one benefit or scenario at a time.")
