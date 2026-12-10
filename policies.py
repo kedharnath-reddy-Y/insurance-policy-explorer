@@ -23,14 +23,6 @@ POLICY_TYPES = {
     "Business or liability insurance": ["commercial general liability", "professional indemnity", "public liability", "business insurance"],
 }
 
-TOPICS = {
-    "Coverage": "scope of coverage benefits what is covered insured events emergency medical benefits",
-    "Exclusions and waiting periods": "general exclusions not covered exclusions applicable to all sections waiting period",
-    "Costs and limits": "deductible excess copay premium sum insured maximum benefit limits",
-    "Making a claim": "how to file claim written notice of claim proof of loss notify documents deadline claims procedure",
-}
-
-
 def search_text(text):
     words = {"claims": "claim", "claiming": "claim", "notification": "notify",
              "notified": "notify", "copayment": "copay", "copayments": "copay",

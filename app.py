@@ -3,8 +3,10 @@ import os
 from pathlib import Path
 
 import streamlit as st
+from langgraph.errors import GraphRecursionError
+from openai import AuthenticationError, RateLimitError
 
-from agent import ai_answer, source_answer
+from agent import UnverifiedReview, ai_answer
 from policies import MAX_MB, MAX_PAGES, PolicyIndex, read_pdf, render_policy_page
 
 st.set_page_config(page_title="Insurance Policy Explorer", page_icon="📄", layout="wide")
@@ -34,7 +36,7 @@ st.markdown("""
 st.markdown("""
 <header class="policy-hero">
   <h1>Insurance Policy Explorer</h1>
-  <p>Upload a policy. Get plain-language answers with the PDF page behind each one.</p>
+  <p>Review what the policy covers, where claims can fall through, and what to check before buying.</p>
 </header>
 """, unsafe_allow_html=True)
 
@@ -48,8 +50,6 @@ def configured(name):
 
 def show_answer(turn):
     st.markdown(turn["answer"].replace("$", r"\$"))
-    if turn.get("note"):
-        st.caption(turn["note"])
     if turn["sources"]:
         with st.expander("Source excerpts"):
             seen = set()
@@ -90,26 +90,15 @@ def load_document(pdf):
     return st.session_state.document
 
 
-def activate_ai_for_session_key():
-    st.session_state.policy_ai_enabled = bool(
-        st.session_state.policy_openai_key.strip() or configured("OPENAI_API_KEY")
-    )
-
-
 with st.sidebar:
-    st.subheader("Answer settings")
-    with st.expander("Enable AI explanations"):
-        session_key = st.text_input("OpenAI API key (optional)", type="password",
-                                    key="policy_openai_key", on_change=activate_ai_for_session_key)
-        st.caption("A session key is cleared when you remove it or end this browser session.")
-    key = session_key.strip() or configured("OPENAI_API_KEY")
-    if "policy_ai_enabled" not in st.session_state:
-        st.session_state.policy_ai_enabled = bool(key)
-    use_ai = st.toggle("Use AI explanations", disabled=not key, key="policy_ai_enabled") and bool(key)
-    if use_ai:
-        st.caption("Your questions and selected passages are sent to OpenAI. Use a redacted PDF.")
-    else:
-        st.caption("Ask for a policy overview or a specific clause. Enable AI explanations for plain-language summaries.")
+    st.subheader("AI connection")
+    host_key = configured("OPENAI_API_KEY")
+    if host_key:
+        st.caption("OpenAI is configured for this app.")
+    session_key = st.text_input("OpenAI API key", type="password", key="policy_openai_key",
+                                help="Use your own key for this browser session.")
+    key = session_key.strip() or host_key
+    st.caption("AI reviews send your question and selected policy passages to OpenAI. Use a redacted PDF.")
     if st.button("Clear conversation"):
         st.session_state.turns = []
 
@@ -138,7 +127,7 @@ with left:
         with right:
             with st.container(border=True):
                 st.subheader("Ask about your policy")
-                st.write("Upload a PDF to check what it covers, what it excludes, and how to make a claim.")
+                st.write("Upload a PDF to review exclusions, claim requirements, and terms worth checking before you buy.")
         st.stop()
 
     try:
@@ -160,43 +149,57 @@ with left:
 
 with right:
     st.subheader("Ask about your policy")
-    if not use_ai:
-        st.caption("Answers from your PDF · page citations included")
+    if not key:
+        st.info("Enter an OpenAI API key under **AI connection** to start the review.")
     a, b, c = st.columns(3)
-    brief = a.button("Policy brief", width="stretch")
-    exclusions = b.button("What’s excluded?", width="stretch")
-    claims = c.button("How do I claim?", width="stretch")
-    question = st.chat_input("Ask a question about this PDF", max_chars=800)
+    brief = a.button("Summarize policy", width="stretch", disabled=not key)
+    risks = b.button("Review fine print", width="stretch", disabled=not key)
+    claims = c.button("What could block a claim?", width="stretch", disabled=not key)
+    question = st.chat_input("Ask a question about this PDF", max_chars=1000, disabled=not key)
     if brief:
-        question = "Summarize the coverage, exclusions, costs and limits, and claims process."
-    elif exclusions:
-        question = "What does the policy exclude? Include limitations and waiting periods."
+        question = "Summarize this policy in plain language. What does it cover and what limits or conditions matter most?"
+    elif risks:
+        question = "What exclusions, limitations, or easy-to-miss conditions could surprise me? What should I ask the insurer before buying?"
     elif claims:
-        question = "How do I file a claim? Include the notice deadline and required documents."
+        question = "In what situations could a claim be limited or denied under this wording? Explain with examples and include claim deadlines."
 
     turns = st.session_state.turns
-    for turn in turns:
-        with st.chat_message("user"):
-            st.write(turn["question"])
-        with st.chat_message("assistant"):
-            show_answer(turn)
-
-    if question and question.strip():
+    older_turns = turns[:]
+    if key and question and question.strip():
         with st.chat_message("user"):
             st.write(question)
         with st.chat_message("assistant"):
-            with st.spinner("Checking the policy…"):
-                answer, sources, note = None, [], ""
-                if use_ai:
-                    try:
-                        model = configured("OPENAI_MODEL") or "gpt-4o-mini"
-                        answer, sources = ai_answer(index, question, turns, key, model)
-                    except Exception:
-                        note = "AI explanations are unavailable. Showing the policy excerpts instead."
-                    if not answer and not note:
-                        note = "The AI reply did not have verifiable page citations. Here are the policy excerpts."
-                if not answer:
-                    answer, sources = source_answer(index, question, overview=brief, history=turns)
-            turn = {"question": question, "answer": answer, "sources": sources, "note": note}
-            turns.append(turn)
+            with st.status("Reviewing the policy…", expanded=False) as status:
+                steps = {
+                    "review_policy": "Checking coverage, exclusions and conditions across the document",
+                    "search_policy": "Finding clauses that apply to the question",
+                    "read_policy_page": "Reading the surrounding policy wording",
+                }
+                turn = {"question": question, "answer": "", "sources": []}
+                try:
+                    model = configured("OPENAI_MODEL") or "gpt-4o-mini"
+                    answer, sources = ai_answer(index, question, older_turns, key, model,
+                                                on_tool=lambda name: status.write(steps[name]))
+                    turn["answer"] = answer
+                    turn["sources"] = sources
+                except AuthenticationError:
+                    turn["answer"] = "OpenAI rejected the key. Check it under **AI connection** and submit the question again."
+                except RateLimitError:
+                    turn["answer"] = "OpenAI could not process this request. Check your API quota or try again shortly."
+                except (UnverifiedReview, GraphRecursionError) as error:
+                    turn["answer"] = (str(error) if isinstance(error, UnverifiedReview) else
+                                      "The review needed too many steps. Ask about one benefit or scenario at a time.")
+                except Exception:
+                    turn["answer"] = "The AI review could not finish. Check the connection and try again."
+                if turn["sources"]:
+                    status.update(label="Policy review complete", state="complete", expanded=False)
+                else:
+                    status.update(label="Review incomplete", state="error", expanded=False)
+            show_answer(turn)
+        turns.append(turn)
+
+    for turn in reversed(older_turns):
+        with st.chat_message("user"):
+            st.write(turn["question"])
+        with st.chat_message("assistant"):
             show_answer(turn)

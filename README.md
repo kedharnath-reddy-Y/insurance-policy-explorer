@@ -1,33 +1,39 @@
 # Insurance Policy Explorer
 
-Upload an insurance policy PDF and ask about coverage, exclusions, waiting periods, limits, or claims. Answers refer to the physical PDF page numbers, starting at page 1. The app recognizes common policy types when there is enough evidence and can still search documents it cannot classify.
+Upload an insurance policy and ask the AI to explain it, point out restrictive terms, or walk through a hypothetical claim. It checks retrieved wording across the document and cites the physical PDF pages so you can verify the answer.
 
-[Open the live Streamlit app](https://insurance-policy-explorer.streamlit.app/)
+[Open the hosted Streamlit app](https://insurance-policy-explorer.streamlit.app/)
+
+## Try it
+
+Upload a redacted PDF or click **Try a sample policy**. Add an OpenAI API key under **AI connection** if the host has not configured one. The visiting user can enter a key for their session. An app owner can configure `OPENAI_API_KEY` in [Streamlit Secrets](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management) to enable AI for visitors, whose requests then use that key's quota. AI analysis sends the question and selected policy passages to OpenAI.
+
+- **Summarize policy** explains the main coverage and conditions.
+- **Review fine print** looks for exclusions, sublimits, optional benefits, and conditions worth checking.
+- **What could block a claim?** reviews the claims process and concrete failure scenarios.
+- Ask follow-up questions. The newest exchange appears first. Open **Source excerpts** or **View policy pages** to review the wording.
+
+PDFs can be up to 25 MB and 150 pages. English OCR requires Tesseract. The app warns when some pages were unreadable. It looks for easy-to-miss conditions in the text. The viewer shows the original formatting.
 
 ## Run in VS Code
 
-Open this folder and select a Python 3.13 interpreter. In the integrated terminal:
+Use Python 3.13 and run:
 
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
+python checks.py
 python -m streamlit run app.py
 ```
 
-Use **Try a sample policy** or drag one PDF into the uploader. Try **Policy brief**, **What’s excluded?**, or your own question. The included travel policy is fictional. Source Search works without a key and returns relevant excerpts. The app supports text PDFs up to 25 MB and 150 pages. Scanned pages use English OCR when Tesseract is installed. Install Tesseract locally on macOS with `brew install tesseract`; Streamlit Cloud installs it from `packages.txt`. A warning lists pages whose text may be incomplete.
+For local scans on macOS, install Tesseract with `brew install tesseract`. Streamlit Cloud loads it from `packages.txt`. Locally, the app also reads `OPENAI_API_KEY` from the environment or `.streamlit/secrets.toml`. `OPENAI_MODEL` is optional. The secrets file is ignored by Git.
 
 ## Read the code
 
-1. **`policies.py`** reads PDF pages, uses OCR when needed, identifies likely policy type, and makes overlapping LangChain document chunks. TF-IDF ranks the chunks and keeps their page metadata.
-2. **`tools.py`** defines the LangChain tools for finding passages and reading a specific page.
-3. **`agent.py`** uses LangGraph messages and a ToolNode to run retrieval, return ToolMessages, and check that cited pages came from the tools. In AI mode the model chooses the search and page-reading calls.
-4. **`app.py`** handles uploading, per-session document and chat state, and source display. **`checks.py`** tests retrieval, invalid PDFs, and the agent loop with a simulated model.
+1. **`policies.py`** reads the PDF, extracts or OCRs the text by page, and indexes overlapping LangChain document chunks.
+2. **`tools.py`** defines LangChain tools for a broad review, a targeted search, and reading a specific page. Short policies fit in the review context. For long policies, retrieval selects excerpts across six topics.
+3. **`agent.py`** runs the LangGraph tool loop. The model chooses the tools, reads their results, and explains what they mean for the question. The app checks that cited pages came from the tools.
+4. **`app.py`** handles uploads, the page viewer, tool progress, and the newest-first conversation. **`checks.py`** tests retrieval and agent behavior with a simulated model.
 
-Run checks with `python checks.py`.
-
-## Enable AI explanations
-
-Enter an OpenAI key in **Answer settings → Enable AI explanations**, then turn on **Use AI explanations**. The app also accepts `OPENAI_API_KEY` from the local environment or Streamlit secrets. `OPENAI_MODEL` is optional. A key entered in the sidebar is held in that browser session on the app server and stays out of the repository. AI mode sends your question and selected policy passages to OpenAI, so use a redacted PDF. Source Search reads the PDF on the app server without calling OpenAI.
-
-Coverage answers are useful for reading the document and identifying what to confirm with an insurer. PDF scan quality, tables, and policy wording can affect extraction and retrieval.
+The included sample is fictional. The assistant explains document wording and points out uncertainty. It cannot determine how an insurer will decide a real claim.
